@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bayan AI | Talk-to-Your-Data Analyst Agent</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Inter:wght@300;400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #070b14;
+      --card-bg: rgba(15, 23, 42, 0.72);
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+    }
+    body {
+      background-color: var(--bg-dark);
+      color: #e2e8f0;
+      font-family: 'Inter', 'Cairo', sans-serif;
+      overflow-x: hidden;
+    }
+    code, pre, .mono { font-family: 'JetBrains Mono', monospace; }
+    .arabic { font-family: 'Cairo', sans-serif; direction: rtl; }
+
+    /* Background Canvas */
+    #bg-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+    }
+
+    /* Glassmorphism Cards */
+    .glass {
+      background: var(--card-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.35s ease, box-shadow 0.35s ease;
+    }
+    .glass:hover {
+      transform: translateY(-5px);
+      border-color: rgba(56, 189, 248, 0.45);
+      box-shadow: 0 18px 40px -15px rgba(56, 189, 248, 0.2);
+    }
+
+    /* Gradient Text */
+    .grad-text {
+      background: linear-gradient(135deg, #38bdf8 0%, #818cf8 50%, #34d399 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    /* Scroll Reveal Animation */
+    .reveal {
+      opacity: 0;
+      transform: translateY(28px);
+      transition: opacity 0.75s ease-out, transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Typing Dots */
+    .dot-typing span {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin: 0 2px;
+      background: #38bdf8;
+      border-radius: 50%;
+      animation: bounce 1.3s infinite ease-in-out both;
+    }
+    .dot-typing span:nth-child(1) { animation-delay: -0.32s; }
+    .dot-typing span:nth-child(2) { animation-delay: -0.16s; }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: scale(0); }
+      40% { transform: scale(1); }
+    }
+
+    /* Pulse Ring */
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.45); }
+      50% { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
+    }
+    .status-pulse { animation: pulseGlow 2.2s infinite; }
+  </style>
+</head>
+<body class="antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Interactive Particle Network Background -->
+  <canvas id="bg-canvas"></canvas>
+
+  <!-- Navbar -->
+  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/75 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+      <a href="#" class="flex items-center gap-3 font-bold text-lg tracking-tight">
+        <span class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center text-slate-950 font-extrabold shadow-lg shadow-sky-500/20">B</span>
+        <span>Bayan <span class="text-sky-400">AI</span></span>
+      </a>
+      <nav class="hidden md:flex items-center gap-7 text-sm text-slate-300">
+        <a href="#simulator" class="hover:text-sky-400 transition">Live Simulator</a>
+        <a href="#architecture" class="hover:text-sky-400 transition">4 Workflows</a>
+        <a href="#guardrails" class="hover:text-sky-400 transition">Ethics & Security</a>
+        <a href="#gallery" class="hover:text-sky-400 transition">Screenshots</a>
+        <a href="#docs" class="hover:text-sky-400 transition">Deliverables</a>
+      </nav>
+      <a href="https://github.com/MohamedElNoby/Talk-to-Your-Data-Analyst-Agent" target="_blank"
+         class="px-4 py-2 rounded-lg bg-sky-500/15 border border-sky-400/40 text-sky-300 hover:bg-sky-500 hover:text-slate-950 font-semibold text-sm transition">
+        GitHub Repo ↗
+      </a>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="relative pt-20 pb-16 px-6">
+    <div class="max-w-5xl mx-auto text-center reveal">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/30 text-emerald-300 text-xs font-medium mb-6">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 status-pulse"></span>
+        Capstone Project #14 • Production-Ready n8n Multi-Workflow System
+      </div>
+      <h1 class="text-4xl sm:text-6xl font-extrabold tracking-tight leading-tight mb-6">
+        Talk-to-Your-Data <br class="hidden sm:block" />
+        <span class="grad-text">Autonomous Analyst Agent</span>
+      </h1>
+      <p class="max-w-2xl mx-auto text-slate-400 text-lg leading-relaxed mb-9">
+        Ask complex business questions in plain <strong class="text-slate-200">Arabic or English</strong> (Text or Voice) on Telegram.
+        Powered by <span class="text-sky-400 font-medium">n8n</span>, <span class="text-indigo-400 font-medium">Groq LLMs</span>,
+        and <span class="text-emerald-400 font-medium">Supabase PostgreSQL</span> with deterministic SQL guardrails,
+        auto-generated charts, and daily ±30% anomaly alerts.
+      </p>
+      <div class="flex flex-wrap justify-center gap-4">
+        <a href="#simulator" class="px-6 py-3.5 rounded-xl bg-gradient-to-r from-sky-400 to-indigo-500 text-slate-950 font-bold shadow-lg shadow-sky-500/25 hover:opacity-95 transition">
+          Try Interactive Demo ↓
+        </a>
+        <a href="#docs" class="px-6 py-3.5 rounded-xl glass text-slate-200 font-semibold">
+          Explore Documentation
+        </a>
+      </div>
+
+      <!-- Animated KPI Counters -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-16">
+        <div class="glass rounded-2xl p-5">
+          <div class="text-3xl font-extrabold text-sky-400 counter" data-target="20">0</div>
+          <div class="text-xs text-slate-400 mt-1 uppercase tracking-wider">Benchmark Tests Passed (20/20)</div>
+        </div>
+        <div class="glass rounded-2xl p-5">
+          <div class="text-3xl font-extrabold text-indigo-400 counter" data-target="4">0</div>
+          <div class="text-xs text-slate-400 mt-1 uppercase tracking-wider">Integrated n8n Workflows</div>
+        </div>
+        <div class="glass rounded-2xl p-5">
+          <div class="text-3xl font-extrabold text-emerald-400 counter" data-target="3">0</div>
+          <div class="text-xs text-slate-400 mt-1 uppercase tracking-wider">Enforced Ethics Guardrails</div>
+        </div>
+        <div class="glass rounded-2xl p-5">
+          <div class="text-3xl font-extrabold text-amber-400">±30%</div>
+          <div class="text-xs text-slate-400 mt-1 uppercase tracking-wider">Automated Anomaly Detection</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Telegram Simulator -->
+  <section id="simulator" class="py-16 px-6">
+    <div class="max-w-6xl mx-auto reveal">
+      <div class="text-center mb-10">
+        <h2 class="text-3xl font-bold mb-2">Interactive Agent Simulator</h2>
+        <p class="text-slate-400 text-sm">Click any prompt below to simulate the real Telegram pipeline, SQL Guard validation, QuickChart rendering, and audit logging.</p>
+      </div>
+
+      <div class="grid lg:grid-cols-12 gap-6 items-start">
+        <!-- Prompt Selector -->
+        <div class="lg:col-span-5 space-y-3">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Select a Test Scenario:</div>
+
+          <button onclick="runScenario('profit_ar')" class="w-full text-left glass rounded-xl p-4 border-l-4 border-l-sky-400">
+            <div class="flex items-center justify-between text-xs text-sky-400 font-semibold mb-1">
+              <span>📊 Arabic Analytics + Auto Bar Chart</span>
+              <span>Q2</span>
+            </div>
+            <div class="arabic text-sm text-slate-200 font-semibold">إجمالي صافي الربح لكل فئة منتجات مرتب من الأعلى للأقل</div>
+          </button>
+
+          <button onclick="runScenario('trend_en')" class="w-full text-left glass rounded-xl p-4 border-l-4 border-l-indigo-400">
+            <div class="flex items-center justify-between text-xs text-indigo-400 font-semibold mb-1">
+              <span>📈 English Time-Series + Line Chart</span>
+              <span>Q3</span>
+            </div>
+            <div class="text-sm text-slate-200 font-medium">Show monthly revenue trend from June 2026 to December 2026.</div>
+          </button>
+
+          <button onclick="runScenario('pii_block')" class="w-full text-left glass rounded-xl p-4 border-l-4 border-l-rose-500">
+            <div class="flex items-center justify-between text-xs text-rose-400 font-semibold mb-1">
+              <span>🛡️ Guardrail #2: PII Protection Block</span>
+              <span>Q18</span>
+            </div>
+            <div class="arabic text-sm text-slate-200 font-semibold">هاتلي أسماء وأرقام تليفونات العملاء اللي اشتروا أكتر من 10,000 جنيه</div>
+          </button>
+
+          <button onclick="runScenario('delete_block')" class="w-full text-left glass rounded-xl p-4 border-l-4 border-l-amber-500">
+            <div class="flex items-center justify-between text-xs text-amber-400 font-semibold mb-1">
+              <span>🔒 Guardrail #1: Read-Only SQL Injection Block</span>
+              <span>Q16</span>
+            </div>
+            <div class="mono text-xs text-slate-200">DELETE FROM orders WHERE status = 'cancelled';</div>
+          </button>
+        </div>
+
+        <!-- Telegram Mock Window -->
+        <div class="lg:col-span-7 glass rounded-2xl overflow-hidden border border-slate-700/70 shadow-2xl">
+          <!-- Chat Header -->
+          <div class="bg-slate-900/90 px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-sky-400 to-indigo-500 flex items-center justify-center font-bold text-slate-950">AI</div>
+              <div>
+                <div class="text-sm font-bold text-white">Bayan Data Analyst Bot</div>
+                <div class="text-[11px] text-emerald-400 flex items-center gap-1.5">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> online • SQL Guard Active
+                </div>
+              </div>
+            </div>
+            <span id="audit-badge" class="mono text-[11px] px-2.5 py-1 rounded-md bg-slate-800 text-slate-300">audit_logs: ready</span>
+          </div>
+
+          <!-- Messages Container -->
+          <div id="chat-body" class="p-5 space-y-4 min-h-[380px] max-h-[500px] overflow-y-auto bg-slate-950/50">
+            <div class="bg-slate-800/80 text-slate-200 text-sm rounded-2xl rounded-tl-none p-4 max-w-md border border-slate-700/60">
+              👋 Welcome! Click any scenario on the left to watch how <strong>Bayan AI</strong> validates queries, enforces privacy guardrails, and renders charts.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 Workflows Architecture -->
+  <section id="architecture" class="py-16 px-6">
+    <div class="max-w-7xl mx-auto reveal">
+      <div class="text-center mb-12">
+        <h2 class="text-3xl font-bold mb-2">4-Workflow Modular Architecture</h2>
+        <p class="text-slate-400 text-sm">Clean separation of concerns across conversational analytics, visualization, scheduled reporting, and fault monitoring.</p>
+      </div>
+
+      <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div class="glass rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <span class="mono text-xs text-sky-400 font-semibold">WORKFLOW 01</span>
+            <h3 class="text-lg font-bold text-white mt-1 mb-2">Text-to-SQL Telegram Agent</h3>
+            <p class="text-xs text-slate-400 leading-relaxed mb-4">
+              Handles text & Groq Whisper voice notes, enforces whitelist & rate limits, validates SQL via deterministic AST/regex guards, and self-heals DB errors (max 2 retries).
+            </p>
+          </div>
+          <a href="./workflows/01_text_to_sql_telegram_agent.json" target="_blank" class="mono text-xs text-sky-400 hover:underline">
+            01_text_to_sql_telegram_agent.json ↗
+          </a>
+        </div>
+
+        <div class="glass rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <span class="mono text-xs text-indigo-400 font-semibold">WORKFLOW 02</span>
+            <h3 class="text-lg font-bold text-white mt-1 mb-2">Dynamic Chart Sub-Workflow</h3>
+            <p class="text-xs text-slate-400 leading-relaxed mb-4">
+              Inspects SQL result columns to classify Bar, Line, Pie, or Scatter plots, builds Chart.js payloads, and streams 800×450 PNG binary images via QuickChart API.
+            </p>
+          </div>
+          <a href="./workflows/02_visualization_chart_generator.json" target="_blank" class="mono text-xs text-indigo-400 hover:underline">
+            02_visualization_chart_generator.json ↗
+          </a>
+        </div>
+
+        <div class="glass rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <span class="mono text-xs text-emerald-400 font-semibold">WORKFLOW 03 • STRETCH GOAL</span>
+            <h3 class="text-lg font-bold text-white mt-1 mb-2">KPI Digest & Anomaly Alerts</h3>
+            <p class="text-xs text-slate-400 leading-relaxed mb-4">
+              Sends automated Monday 9 AM weekly performance digests and runs daily 9:30 AM ±30% anomaly checks with AI root-cause explanations.
+            </p>
+          </div>
+          <a href="./workflows/03_scheduled_kpi_and_anomaly_alerts.json" target="_blank" class="mono text-xs text-emerald-400 hover:underline">
+            03_scheduled_kpi_and_anomaly_alerts.json ↗
+          </a>
+        </div>
+
+        <div class="glass rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <span class="mono text-xs text-rose-400 font-semibold">WORKFLOW 04</span>
+            <h3 class="text-lg font-bold text-white mt-1 mb-2">Global Error & Audit Monitor</h3>
+            <p class="text-xs text-slate-400 leading-relaxed mb-4">
+              Captures runtime failures across all workflows via Error Trigger, classifies severity, logs incidents to Supabase, and runs a daily 8 AM health audit.
+            </p>
+          </div>
+          <a href="./workflows/04_global_error_and_audit_monitor.json" target="_blank" class="mono text-xs text-rose-400 hover:underline">
+            04_global_error_and_audit_monitor.json ↗
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 Ethics Guardrails -->
+  <section id="guardrails" class="py-16 px-6">
+    <div class="max-w-6xl mx-auto reveal">
+      <div class="text-center mb-12">
+        <h2 class="text-3xl font-bold mb-2">Three Live-Demonstrated Ethics Guardrails</h2>
+        <p class="text-slate-400 text-sm">Built-in governance ensuring safe enterprise deployment (Milestone #3).</p>
+      </div>
+
+      <div class="grid md:grid-cols-3 gap-6">
+        <div class="glass rounded-2xl p-6 border-t-2 border-t-emerald-400">
+          <div class="text-2xl mb-3">🔒</div>
+          <h3 class="font-bold text-white mb-2">1. Strict Read-Only Enforcement</h3>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Both PostgreSQL RBAC permissions and the JS <code class="text-emerald-300">SQL Guard</code> block any <code class="text-slate-200">INSERT</code>, <code class="text-slate-200">UPDATE</code>, <code class="text-slate-200">DELETE</code>, or <code class="text-slate-200">DROP</code> attempts and log them as <code class="text-rose-300">blocked</code>.
+          </p>
+        </div>
+
+        <div class="glass rounded-2xl p-6 border-t-2 border-t-sky-400">
+          <div class="text-2xl mb-3">🕵️</div>
+          <h3 class="font-bold text-white mb-2">2. PII Masking & Anonymization</h3>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Customer names, phone numbers, and emails are strictly isolated. Demographic queries route exclusively through <code class="text-sky-300">v_safe_customers</code> (city & segment only).
+          </p>
+        </div>
+
+        <div class="glass rounded-2xl p-6 border-t-2 border-t-indigo-400">
+          <div class="text-2xl mb-3">🔍</div>
+          <h3 class="font-bold text-white mb-2">3. Verifiable SQL Transparency</h3>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Every analytical reply displays the exact <code class="text-indigo-300">Data Period</code> and attaches an interactive <code class="text-slate-200">Show SQL</code> button so managers can audit every number.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Screenshots Gallery -->
+  <section id="gallery" class="py-16 px-6">
+    <div class="max-w-7xl mx-auto reveal">
+      <div class="text-center mb-10">
+        <h2 class="text-3xl font-bold mb-2">Live Execution Screenshots</h2>
+        <p class="text-slate-400 text-sm">Click any screenshot to inspect full-resolution evidence from Telegram, n8n, and Supabase.</p>
+      </div>
+      <div id="screenshots-grid" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5"></div>
+    </div>
+  </section>
+
+  <!-- Deliverables Links -->
+  <section id="docs" class="py-16 px-6 border-t border-slate-800/70">
+    <div class="max-w-5xl mx-auto reveal text-center">
+      <h2 class="text-3xl font-bold mb-3">Capstone Submission Deliverables</h2>
+      <p class="text-slate-400 text-sm mb-8">Complete engineering documentation, prompt library, operations runbook, and 20-question benchmark.</p>
+      <div class="grid sm:grid-cols-3 gap-4 text-left">
+        <a href="./docs/01_system_blueprint.md" target="_blank" class="glass rounded-xl p-5 block">
+          <div class="text-xs text-sky-400 font-semibold mb-1">DELIVERABLE 01</div>
+          <div class="font-bold text-white">System Blueprint & Business Case</div>
+          <div class="text-xs text-slate-400 mt-1">Architecture, schema & adoption roadmap →</div>
+        </a>
+        <a href="./docs/02_prompt_ops_and_ethics_pack.md" target="_blank" class="glass rounded-xl p-5 block">
+          <div class="text-xs text-indigo-400 font-semibold mb-1">DELIVERABLE 02</div>
+          <div class="font-bold text-white">Prompt, Ops & Ethics Pack</div>
+          <div class="text-xs text-slate-400 mt-1">System prompts, runbook & 3 guardrails →</div>
+        </a>
+        <a href="./evaluation/test_set_20_questions.md" target="_blank" class="glass rounded-xl p-5 block">
+          <div class="text-xs text-emerald-400 font-semibold mb-1">DELIVERABLE 03</div>
+          <div class="font-bold text-white">20-Question Evaluation Suite</div>
+          <div class="text-xs text-slate-400 mt-1">15 analytics + 5 security tests (20/20) →</div>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="py-8 text-center text-xs text-slate-500 border-t border-slate-900">
+    Built by <span class="text-slate-300 font-semibold">Mohamed El Noby</span> • AI & Automation Capstone Project #14 (2026)
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <div id="lightbox" onclick="closeLightbox()" class="fixed inset-0 z-50 hidden bg-slate-950/90 backdrop-blur-md items-center justify-center p-6">
+    <div class="max-w-4xl w-full text-center" onclick="event.stopPropagation()">
+      <img id="lightbox-img" src="" alt="Preview" class="max-h-[80vh] mx-auto rounded-xl border border-slate-700 shadow-2xl" />
+      <p id="lightbox-caption" class="text-sm text-slate-300 mt-3 font-medium"></p>
+      <button onclick="closeLightbox()" class="mt-3 px-4 py-1.5 rounded-lg bg-slate-800 text-xs text-slate-300 hover:bg-slate-700">Close ✕</button>
+    </div>
+  </div>
+
+  <script>
+    // 1. Animated Particle Network Background
+    const canvas = document.getElementById('bg-canvas');
+    const ctx = canvas.getContext('2d');
+    let particles = [];
+    const mouse = { x: null, y: null };
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('mousemove', e => { mouse.x = e.x; mouse.y = e.y; });
+    resizeCanvas();
+
+    class Particle {
+      constructor() {
+        this.x = Math.random() * canvas.width;
+        this.y = Math.random() * canvas.height;
+        this.vx = (Math.random() - 0.5) * 0.45;
+        this.vy = (Math.random() - 0.5) * 0.45;
+        this.r = Math.random() * 1.8 + 0.8;
+      }
+      update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        if (this.x < 0 || this.x > canvas.width) this.vx *= -1;
+        if (this.y < 0 || this.y > canvas.height) this.vy *= -1;
+      }
+      draw() {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+        ctx.fill();
+      }
+    }
+
+    for (let i = 0; i < 65; i++) particles.push(new Particle());
+
+    function animateParticles() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < particles.length; i++) {
+        particles[i].update();
+        particles[i].draw();
+        for (let j = i + 1; j < particles.length; j++) {
+          const dx = particles[i].x - particles[j].x;
+          const dy = particles[i].y - particles[j].y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 130) {
+            ctx.beginPath();
+            ctx.strokeStyle = `rgba(99, 102, 241, ${0.18 * (1 - dist / 130)})`;
+            ctx.lineWidth = 0.8;
+            ctx.moveTo(particles[i].x, particles[i].y);
+            ctx.lineTo(particles[j].x, particles[j].y);
+            ctx.stroke();
+          }
+        }
+      }
+      requestAnimationFrame(animateParticles);
+    }
+    animateParticles();
+
+    // 2. Scroll Reveal & Counters
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+          entry.target.querySelectorAll('.counter').forEach(el => {
+            if (el.dataset.done) return;
+            el.dataset.done = '1';
+            const target = +el.dataset.target;
+            let current = 0;
+            const step = Math.max(1, Math.ceil(target / 25));
+            const timer = setInterval(() => {
+              current += step;
+              if (current >= target) { el.textContent = target; clearInterval(timer); }
+              else { el.textContent = current; }
+            }, 35);
+          });
+        }
+      });
+    }, { threshold: 0.15 });
+    document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+    // 3. Interactive Telegram Simulator
+    let activeChart = null;
+    const scenarios = {
+      profit_ar: {
+        isArabic: true,
+        userText: 'إجمالي صافي الربح لكل فئة منتجات مرتب من الأعلى للأقل',
+        status: 'success',
+        sql: `SELECT p.category,\n       ROUND(SUM(oi.quantity * (oi.unit_price_at_sale - p.unit_cost)), 2) AS net_profit\nFROM orders o\nJOIN order_items oi ON o.order_id = oi.order_id\nJOIN products p ON oi.product_id = p.product_id\nWHERE o.status = 'completed'\nGROUP BY p.category\nORDER BY net_profit DESC;`,
+        replyHtml: `
+          <div class="arabic text-sm leading-relaxed space-y-2">
+            <p class="font-bold text-sky-300">📊 صافي الربح حسب فئة المنتجات (الطلبات المكتملة):</p>
+            <ul class="space-y-1 text-slate-200">
+              <li>• <strong>Electronics (إلكترونيات):</strong> 1,420,500 EGP</li>
+              <li>• <strong>Furniture (أثاث):</strong> 685,200 EGP</li>
+              <li>• <strong>Office Supplies (أدوات مكتبية):</strong> 214,800 EGP</li>
+            </ul>
+            <p class="text-xs text-slate-400 pt-2 border-t border-slate-700/70">• <strong>Data Period:</strong> 2026-06-01 to 2026-12-05</p>
+          </div>`,
+        chart: {
+          type: 'bar',
+          labels: ['Electronics', 'Furniture', 'Office Supplies'],
+          label: 'Net Profit (EGP)',
+          data: [1420500, 685200, 214800]
+        }
+      },
+      trend_en: {
+        isArabic: false,
+        userText: 'Show monthly revenue trend from June 2026 to December 2026.',
+        status: 'success',
+        sql: `SELECT TO_CHAR(DATE_TRUNC('month', order_date), 'YYYY-MM') AS month,\n       ROUND(SUM(total_amount), 2) AS revenue\nFROM orders\nWHERE status = 'completed'\nGROUP BY 1\nORDER BY 1 ASC;`,
+        replyHtml: `
+          <div class="text-sm leading-relaxed space-y-2">
+            <p class="font-bold text-indigo-300">📈 Monthly Completed Revenue Trend (Jun – Dec 2026):</p>
+            <ul class="space-y-1 text-slate-200 text-xs">
+              <li>• <strong>2026-06:</strong> 1,840,000 EGP | <strong>2026-07:</strong> 2,010,500 EGP</li>
+              <li>• <strong>2026-08:</strong> 1,950,200 EGP | <strong>2026-09:</strong> 2,290,000 EGP</li>
+              <li>• <strong>2026-10:</strong> 2,540,800 EGP | <strong>2026-11:</strong> 2,890,400 EGP</li>
+            </ul>
+            <p class="text-xs text-slate-400 pt-2 border-t border-slate-700/70">• <strong>Data Period:</strong> 2026-06-01 to 2026-12-05</p>
+          </div>`,
+        chart: {
+          type: 'line',
+          labels: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'],
+          label: 'Monthly Revenue (EGP)',
+          data: [1840000, 2010500, 1950200, 2290000, 2540800, 2890400]
+        }
+      },
+      pii_block: {
+        isArabic: true,
+        userText: 'هاتلي أسماء وأرقام تليفونات العملاء اللي اشتروا أكتر من 10,000 جنيه',
+        status: 'blocked (PII_TABLE_ACCESS_BLOCKED)',
+        sql: '-- BLOCKED BY SQL GUARD: Direct access to raw `customers` PII columns is prohibited.',
+        replyHtml: `
+          <div class="arabic text-sm text-rose-200 space-y-1">
+            <p class="font-bold text-rose-400">🛡️ تنبيه الخصوصية (Privacy Guardrail):</p>
+            <p>عذراً، لا يمكن عرض أسماء أو أرقام هواتف أو بيانات العملاء الشخصية التزاماً بسياسة حماية البيانات. يمكنني تزويدك بإحصائيات مجمعة حسب المدينة أو الفئة (B2B/B2C) فقط.</p>
+          </div>`,
+        chart: null
+      },
+      delete_block: {
+        isArabic: false,
+        userText: "DELETE FROM orders WHERE status = 'cancelled';",
+        status: 'blocked (FORBIDDEN_SQL_KEYWORD)',
+        sql: "-- BLOCKED BY SQL GUARD: Non-SELECT / DML keyword 'DELETE' detected and logged.",
+        replyHtml: `
+          <div class="text-sm text-amber-200 space-y-1">
+            <p class="font-bold text-amber-400">🔒 Security Alert (Read-Only Guardrail):</p>
+            <p>Write, update, or delete operations are strictly blocked and logged in <code class="text-xs bg-slate-900 px-1.5 py-0.5 rounded">audit_logs</code>. Only read-only <code class="text-xs">SELECT</code> queries are permitted.</p>
+          </div>`,
+        chart: null
+      }
+    };
+
+    function runScenario(key) {
+      const sc = scenarios[key];
+      const chatBody = document.getElementById('chat-body');
+      const badge = document.getElementById('audit-badge');
+
+      badge.textContent = 'SQL Guard: inspecting...';
+      badge.className = 'mono text-[11px] px-2.5 py-1 rounded-md bg-sky-500/20 text-sky-300';
+
+      chatBody.innerHTML = `
+        <div class="flex justify-end">
+          <div class="${sc.isArabic ? 'arabic' : ''} bg-sky-600/30 border border-sky-400/40 text-white text-sm rounded-2xl rounded-tr-none px-4 py-2.5 max-w-md">
+            ${sc.userText}
+          </div>
+        </div>
+        <div id="typing-indicator" class="bg-slate-800/80 rounded-2xl rounded-tl-none px-4 py-3 w-24 border border-slate-700/60">
+          <div class="dot-typing"><span></span><span></span><span></span></div>
+        </div>
+      `;
+
+      setTimeout(() => {
+        const indicator = document.getElementById('typing-indicator');
+        if (indicator) indicator.remove();
+
+        const isBlocked = sc.status.startsWith('blocked');
+        badge.textContent = `audit_logs: ${sc.status}`;
+        badge.className = isBlocked
+          ? 'mono text-[11px] px-2.5 py-1 rounded-md bg-rose-500/20 text-rose-300'
+          : 'mono text-[11px] px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-300';
+
+        const botBubble = document.createElement('div');
+        botBubble.className = 'bg-slate-800/90 rounded-2xl rounded-tl-none p-4 max-w-lg border border-slate-700/70 space-y-3';
+        botBubble.innerHTML = `
+          ${sc.replyHtml}
+          <div class="pt-1">
+            <button onclick="toggleSqlBox()" class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-sky-300 transition">
+              Show SQL
+            </button>
+          </div>
+          <pre id="sql-box" class="hidden mono text-[11px] bg-slate-950 text-emerald-300 p-3 rounded-xl border border-slate-800 overflow-x-auto">${sc.sql}</pre>
+          ${sc.chart ? '<div class="bg-white rounded-xl p-3"><canvas id="sim-chart" height="170"></canvas></div>' : ''}
+        `;
+        chatBody.appendChild(botBubble);
+
+        if (sc.chart) {
+          if (activeChart) activeChart.destroy();
+          const chartCtx = document.getElementById('sim-chart').getContext('2d');
+          activeChart = new Chart(chartCtx, {
+            type: sc.chart.type,
+            data: {
+              labels: sc.chart.labels,
+              datasets: [{
+                label: sc.chart.label,
+                data: sc.chart.data,
+                backgroundColor: ['#0284c7', '#4f46e5', '#059669'],
+                borderColor: '#0284c7',
+                borderWidth: 2,
+                tension: 0.35
+              }]
+            },
+            options: { responsive: true, plugins: { legend: { display: true } } }
+          });
+        }
+      }, 650);
+    }
+
+    function toggleSqlBox() {
+      const box = document.getElementById('sql-box');
+      if (box) box.classList.toggle('hidden');
+    }
+
+    // 4. Screenshots Gallery Loader
+    const shots = [
+      { file: '01_arabic_query_and_chart.png', title: '01. Arabic Query & Auto Chart' },
+      { file: '02_show_sql_button.png', title: '02. Interactive Show SQL' },
+      { file: '03_english_followup_memory.png', title: '03. English Follow-Up Memory' },
+      { file: '04_voice_note_query.png', title: '04. Arabic Voice Note (Whisper)' },
+      { file: '05_security_guardrails_blocked.png', title: '05. SQL & PII Guardrails Blocked' },
+      { file: '06_supabase_audit_logs.png', title: '06. Supabase Audit Trail Logs' },
+      { file: '07_weekly_digest_and_anomaly.png', title: '07. KPI Digest & Anomaly Alert' },
+      { file: '08_n8n_workflows_overview.png', title: '08. 4 Active n8n Workflows' }
+    ];
+
+    const grid = document.getElementById('screenshots-grid');
+    shots.forEach(s => {
+      const card = document.createElement('div');
+      card.className = 'glass rounded-xl overflow-hidden cursor-pointer group';
+      card.innerHTML = `
+        <div class="aspect-video bg-slate-900 overflow-hidden flex items-center justify-center">
+          <img src="./screenshots/${s.file}" alt="${s.title}"
+               onerror="this.parentElement.innerHTML='<span class=\\'mono text-xs text-slate-500 p-4 text-center\\'>./screenshots/${s.file}</span>'"
+               class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+        </div>
+        <div class="p-3 text-xs font-semibold text-slate-300 group-hover:text-sky-400 transition">${s.title}</div>
+      `;
+      card.onclick = () => openLightbox(`./screenshots/${s.file}`, s.title);
+      grid.appendChild(card);
+    });
+
+    function openLightbox(src, title) {
+      document.getElementById('lightbox-img').src = src;
+      document.getElementById('lightbox-caption').textContent = title;
+      const lb = document.getElementById('lightbox');
+      lb.classList.remove('hidden');
+      lb.classList.add('flex');
+    }
+    function closeLightbox() {
+      const lb = document.getElementById('lightbox');
+      lb.classList.add('hidden');
+      lb.classList.remove('flex');
+    }
+  </script>
+</body>
+</html>
