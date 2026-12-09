@@ -1,0 +1,191 @@
+{
+  "name": "02 - Dynamic Chart & Visualization Sub-Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const { question, rows, lang } = $input.first().json;\n\n// 1) Handle empty result sets\nif (!rows || rows.length === 0) {\n  return [{ json: { question, lang, rows: [], chartType: 'empty', chartConfig: null } }];\n}\n\n// 2) Analyze columns (ignoring completely null/empty columns)\nconst cols = Object.keys(rows[0]);\nconst numCols = cols.filter(c => \n  rows.some(r => r[c] !== null && r[c] !== '') && \n  rows.every(r => r[c] === null || r[c] === '' || !isNaN(Number(r[c])))\n);\nconst dateCol = cols.find(c => !numCols.includes(c) && rows.some(r => r[c] !== null) && rows.every(r => r[c] === null || /^\\d{4}-\\d{2}/.test(String(r[c]))));\nconst textCol = cols.find(c => !numCols.includes(c) && c !== dateCol);\nconst valueCol = numCols[0];\n\n// 3) Determine the appropriate chart type\nlet chartType = 'table';\nif (rows.length === 1 && cols.length === 1) {\n  chartType = 'single';\n} else if (dateCol && valueCol) {\n  chartType = 'line';\n} else if (textCol && valueCol) {\n  const wantsShare = /نسبة|حصة|percent|share/i.test(question);\n  chartType = (wantsShare && rows.length <= 6) ? 'pie' : 'bar';\n} else if (numCols.length >= 2 && !textCol && rows.length >= 3) {\n  // Require at least 3 data points to render a meaningful scatter plot\n  chartType = 'scatter';\n}\n\n// 4) Prepare dataset (cap bar charts to top 15 records)\nlet data = rows;\nif (chartType === 'bar') {\n  data = [...rows].sort((a, b) => Number(b[valueCol]) - Number(a[valueCol])).slice(0, 15);\n}\n\n// 5) Build Chart.js configuration payload for QuickChart\nlet chartConfig = null;\n\nif (['line', 'bar', 'pie'].includes(chartType)) {\n  const labelCol = dateCol || textCol;\n  chartConfig = {\n    type: chartType,\n    data: {\n      labels: data.map(r => r[labelCol]),\n      datasets: [{ label: valueCol, data: data.map(r => Number(r[valueCol])) }]\n    },\n    options: { plugins: { title: { display: true, text: question } } }\n  };\n}\n\nif (chartType === 'scatter') {\n  chartConfig = {\n    type: 'scatter',\n    data: {\n      datasets: [{\n        label: `${numCols[1]} vs ${numCols[0]}`,\n        data: rows.map(r => ({ x: Number(r[numCols[0]]), y: Number(r[numCols[1]]) }))\n      }]\n    },\n    options: { plugins: { title: { display: true, text: question } } }\n  };\n}\n\nreturn [{ json: { question, lang, rows: data, chartType, chartConfig } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        208
+      ],
+      "id": "e25fa510-3b70-470f-8a3f-9e27782f1042",
+      "name": "Choose Chart"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "f6284ef4-fa8c-49e9-b453-3da5bf9a7c2e",
+              "leftValue": "={{ $('Choose Chart').item.json.chartConfig }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1808,
+        208
+      ],
+      "id": "ec3ad3f2-3ec0-48bf-b3aa-b723b86fb32e",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://quickchart.io/chart",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"chart\": {{ JSON.stringify($('Choose Chart').item.json.chartConfig) }},\n  \"width\": 800,\n  \"height\": 450,\n  \"format\": \"png\",\n  \"backgroundColor\": \"white\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2064,
+        96
+      ],
+      "id": "7eef3b6c-4211-45e0-b935-1ec97d44ab95",
+      "name": "Chart diagram"
+    },
+    {
+      "parameters": {
+        "operation": "sendPhoto",
+        "chatId": "={{ $('When Executed by Another Workflow').item.json.chat_id }}",
+        "binaryData": true,
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2272,
+        96
+      ],
+      "id": "db793790-92a8-4642-a9c7-daa1bd8389de",
+      "name": "Send a photo message",
+      "webhookId": "a77a521a-d563-423d-aeef-b483d15da8af",
+      "credentials": {
+        "telegramApi": {
+          "id": "fIToHQ00SdCamVUm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "question"
+            },
+            {
+              "name": "rows"
+            },
+            {
+              "name": "lang"
+            },
+            {
+              "name": "chat_id"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        208
+      ],
+      "id": "381fa4b8-57d4-4488-aa52-5232bfccdc35",
+      "name": "When Executed by Another Workflow"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Choose Chart": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Chart diagram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chart diagram": {
+      "main": [
+        [
+          {
+            "node": "Send a photo message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Choose Chart",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "QMigJntqaMpYhli8",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "30eb0b9e-85b0-4e17-8f01-6c230ff90e3f",
+  "meta": {
+    "instanceId": "7b2c1a0458d212c7a84c6d6f06ddaa601483a6c4110a33e8366e4ba5a3c766c8"
+  },
+  "nodeGroups": [],
+  "id": "Pmcb3BFYWQ1xr1Bp",
+  "tags": []
+}

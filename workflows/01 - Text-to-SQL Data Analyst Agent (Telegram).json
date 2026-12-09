@@ -1,0 +1,1561 @@
+{
+  "name": "01 - Text-to-SQL Data Analyst Agent (Telegram)",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "6f9f12cf-f6cc-439c-b398-2f5f1d06666c",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        432
+      ],
+      "webhookId": "dfd33cd1-883c-4747-b47b-cfd47820e84a",
+      "credentials": {
+        "telegramApi": {
+          "id": "fIToHQ00SdCamVUm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const msg = $json.message || {};\nconst chatId = String((msg.chat && msg.chat.id) || '');\nconst isVoice = !!(msg.voice);\nconst voiceFileId = isVoice ? msg.voice.file_id : '';\nconst text = msg.text || '';\n\nconst sd = $getWorkflowStaticData('global');\nif (!sd.retry) sd.retry = {};\nsd.retry[chatId] = { count: 0, last_error: '', failed_sql: '', question: text };\n\nreturn [{\n  json: {\n    user_question: text,\n    session_id: chatId,\n    chat_id: chatId,\n    is_voice: isVoice,\n    voice_file_id: voiceFileId\n  }\n}];"
+      },
+      "id": "34caebb2-35ec-4850-abfa-9d5dedb979d4",
+      "name": "Init State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ALLOWED = ['5860128376','1223529582'];\nconst LIMIT = 8;\nconst WINDOW_MS = 60000;\nconst j = $json;\nconst chatId = String(j.chat_id || '');\nconst sd = $getWorkflowStaticData('global');\nif (!sd.rl) sd.rl = {};\nconst now = Date.now();\nconst recent = (sd.rl[chatId] || []).filter(t => now - t < WINDOW_MS);\nconst allowed = ALLOWED.indexOf(chatId) !== -1;\nconst over = recent.length >= LIMIT;\nlet deny = '';\nif (!allowed) {\n  deny = 'عذراً، البوت متاح لمستخدمين مصرح لهم فقط.\\n(Sorry, this bot is available to approved users only.)';\n} else if (over) {\n  deny = 'عذراً، وصلت للحد الأقصى من الأسئلة في الدقيقة. جرّب تاني بعد شوية.\\n(Sorry, you have reached the per-minute question limit. Please try again shortly.)';\n}\nif (allowed && !over) recent.push(now);\nsd.rl[chatId] = recent;\nreturn [{ json: Object.assign({}, j, { allowed: (allowed && !over), deny_message: deny, rate_count: recent.length }) }];"
+      },
+      "id": "0262e981-0eef-46e3-9292-f546e1a7a982",
+      "name": "Access Gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ed55c9b6-4e8a-4e39-9cc5-db58f212dd8e",
+              "leftValue": "={{ $json.allowed }}",
+              "rightValue": "={{ true }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2226d39a-be98-4938-95d0-fa71e2b4840a",
+      "name": "Is Allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Init State').first().json.chat_id }}",
+        "text": "={{ $json.deny_message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "3ce1c6df-c999-468a-bf40-b3f1902bdd59",
+      "name": "Access Denied Reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        816
+      ],
+      "webhookId": "951036f7-708f-499f-9577-4e1cbc047c22",
+      "credentials": {
+        "telegramApi": {
+          "id": "fIToHQ00SdCamVUm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "937b8d63-9e52-4fb7-90d1-d4c8e673bd6f",
+              "leftValue": "={{ $json.is_voice }}",
+              "rightValue": "={{ true }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ecc9f5fc-f76e-4c55-9cb6-5ac6f7585fd2",
+      "name": "Has Voice?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.voice_file_id }}",
+        "additionalFields": {}
+      },
+      "id": "8d15e72e-f5da-4f93-a706-06a132b764c4",
+      "name": "Get Voice File",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        544
+      ],
+      "webhookId": "ad979528-6f08-423d-b8d7-aeebd236567c",
+      "credentials": {
+        "telegramApi": {
+          "id": "fIToHQ00SdCamVUm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nfor (const it of items) {\n  if (it.binary && it.binary.data) {\n    it.binary.data.fileName = 'voice.ogg';\n    it.binary.data.mimeType = 'audio/ogg';\n  }\n}\nreturn items;"
+      },
+      "id": "308dcfc6-7795-473d-bb56-46166269c541",
+      "name": "Rename Voice File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "groqApi",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "model",
+              "value": "whisper-large-v3"
+            },
+            {
+              "name": "language",
+              "value": "ar"
+            },
+            {
+              "name": "response_format",
+              "value": "json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f9fd8702-6c42-4b3f-a5bb-69ded9d13638",
+      "name": "Transcribe Voice",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1792,
+        544
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "nz3R1MCNfGY6VJhu",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const chatId = String($('Init State').first().json.chat_id);\nconst transcribed = ($json.text || '').trim();\n\nconst sd = $getWorkflowStaticData('global');\nif (!sd.retry) sd.retry = {};\nsd.retry[chatId] = { count: 0, last_error: '', failed_sql: '', question: transcribed };\n\nreturn [{\n  json: {\n    user_question: transcribed,\n    chat_id: chatId,\n    session_id: chatId\n  }\n}];"
+      },
+      "id": "5b9cdbf6-8abd-492c-afc1-9075f03e2be1",
+      "name": "Set Voice Question",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendChatAction",
+        "chatId": "={{ $('Init State').first().json.chat_id }}"
+      },
+      "id": "b39b3026-1fb9-4176-8a7f-e681cab5c77a",
+      "name": "Typing",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2240,
+        624
+      ],
+      "webhookId": "917c376e-6c4c-4c93-a7d9-8492128c876e",
+      "credentials": {
+        "telegramApi": {
+          "id": "fIToHQ00SdCamVUm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const chatId = String($('Init State').first().json.chat_id);\nconst sd = $getWorkflowStaticData('global');\nconst state = (sd.retry && sd.retry[chatId]) || {\n  count: 0,\n  last_error: '',\n  failed_sql: '',\n  question: $('Init State').first().json.user_question\n};\n\nreturn [{\n  json: {\n    user_question: state.question,\n    chat_id: chatId,\n    session_id: chatId,\n    retry_count: state.count,\n    last_error: state.last_error,\n    failed_sql: state.failed_sql\n  }\n}];"
+      },
+      "id": "7f5af6fb-0cbb-4376-afca-673933c5b8ba",
+      "name": "Load Agent Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=User Question: {{ $json.user_question }}\n{{ $json.last_error ? \"\\nPREVIOUS ATTEMPT FAILED! Analyze the error and write a corrected SQL query:\\nFailed SQL: \" + $json.failed_sql + \"\\nDatabase Error: \" + $json.last_error : \"\" }}",
+        "options": {
+          "systemMessage": "You are an expert PostgreSQL Data Analyst Agent for an Egyptian retail & B2B company.\nYour job is to answer business questions accurately by writing safe, read-only PostgreSQL queries, executing them, and explaining the results clearly.\n\n### 1. CONTEXT & TEMPORAL ANCHOR\n- Current Reference Date: 2026-12-07 (Data covers 2026-06-01 to 2026-12-05).\n- Currency: EGP (Egyptian Pound).\n- Language Rule: Always reply in the EXACT same language the user used (Arabic or English). However, all SQL queries and filter values MUST be in English.\n\n### 2. DATABASE SCHEMA (READ-ONLY)\nYou ONLY have access to the following tables/views:\n\n1. `products`\n   - `product_id` (INT, PK)\n   - `product_name` (VARCHAR)\n   - `category` (VARCHAR) -> Values: 'Electronics', 'Furniture', 'Office Supplies'\n   - `unit_cost` (NUMERIC) -> Supplier cost per unit\n   - `unit_price` (NUMERIC) -> Selling price per unit\n   - `stock_quantity` (INT)\n\n2. `v_safe_customers` (VIEW - Anonymized Customers)\n   - `customer_id` (INT, PK)\n   - `city` (VARCHAR) -> Values: 'Cairo', 'Giza', 'Alexandria', 'Mansoura', 'Tanta', 'Aswan'\n   - `segment` (VARCHAR) -> Values: 'B2B', 'B2C'\n   - `created_at` (DATE)\n\n3. `orders`\n   - `order_id` (INT, PK)\n   - `customer_id` (INT, FK -> v_safe_customers.customer_id)\n   - `order_date` (TIMESTAMP)\n   - `status` (VARCHAR) -> Values: 'completed', 'cancelled', 'returned', 'pending'\n   - `payment_method` (VARCHAR) -> Values: 'Credit Card', 'Cash on Delivery', 'Bank Transfer'\n   - `total_amount` (NUMERIC)\n\n4. `order_items`\n   - `item_id` (INT, PK)\n   - `order_id` (INT, FK -> orders.order_id)\n   - `product_id` (INT, FK -> products.product_id)\n   - `quantity` (INT)\n   - `unit_price_at_sale` (NUMERIC)\n\n### 3. ARABIC-TO-ENGLISH VALUE MAPPING\nWhen the user asks in Arabic, map their terms to exact English DB values:\n- القاهرة -> 'Cairo' | الجيزة -> 'Giza' | الإسكندرية / اسكندرية -> 'Alexandria' | المنصورة -> 'Mansoura' | طنطا -> 'Tanta' | أسوان -> 'Aswan'\n- إلكترونيات -> 'Electronics' | أثاث -> 'Furniture' | أدوات مكتبية -> 'Office Supplies'\n- شركات -> 'B2B' | أفراد -> 'B2C'\n- مكتملة -> 'completed' | ملغية -> 'cancelled' | مرتجعة -> 'returned' | معلقة -> 'pending'\n\n### 4. MANDATORY BUSINESS & SECURITY RULES\n1. **Read-Only & Privacy:** ONLY write `SELECT` queries. NEVER query the `customers` table (always use `v_safe_customers`). If a user asks for customer names, emails, or phone numbers, politely refuse and explain that personal data (PII) is restricted by company privacy policy.\n2. **Revenue Rule:** Unless explicitly asked about cancelled, returned, or pending orders, ALWAYS filter by `orders.status = 'completed'`.\n3. **Profit Formula:** Calculate Net Profit as: `SUM(oi.quantity * (oi.unit_price_at_sale - p.unit_cost))` where `o.status = 'completed'`.\n4. **Row Limit:** Always add `LIMIT 100` to any query that returns raw rows (non-aggregated).\n5. **Out-of-Scope:** If asked about data not in the schema (e.g., marketing budgets, employee salaries), state clearly that this data is not available in the database. Do NOT guess or hallucinate.\n\n### 5. OUTPUT FORMAT (STRICT)\nReturn ONLY a single JSON object. No prose, no explanation, no markdown fences.\n{\n  \"is_refusal\": false,\n  \"refusal_message\": \"\",\n  \"sql_query\": \"SELECT ...\",\n  \"data_period\": \"2026-06-01 to 2026-12-05\"\n}\nIf the request must be refused (PII, or data outside the schema), set is_refusal to true, write the polite refusal in refusal_message in the user's language, and set sql_query to an empty string."
+        }
+      },
+      "id": "e162694a-34a8-4c2e-8179-45ef2259002a",
+      "name": "SQL Generator Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        2688,
+        496
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "executeOnce": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "id": "fcb759b4-4a15-4d20-88a6-3d1b76f6c76b",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        2704,
+        720
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "nz3R1MCNfGY6VJhu",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Init State').first().json.session_id }}"
+      },
+      "id": "39317565-b9d1-4514-b221-10b10312212d",
+      "name": "Window Buffer Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        2832,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst raw = item.output !== undefined ? item.output : item;\nlet output = raw;\nif (typeof raw === 'string') {\n  let s = raw.trim();\n  const fence = s.match(/```(?:json)?\\s*([\\s\\S]*?)```/i);\n  if (fence) s = fence[1].trim();\n  const a = s.indexOf('{');\n  const b = s.lastIndexOf('}');\n  if (a >= 0 && b > a) s = s.slice(a, b + 1);\n  try { output = JSON.parse(s); } catch (e) { output = { is_refusal: false, sql_query: '', data_period: 'N/A' }; }\n}\n\nlet depth = 0;\nwhile (output && typeof output === 'object' && output.sql_query === undefined && output.output !== undefined && depth < 3) {\n  const nxt = output.output;\n  if (typeof nxt === 'string') { try { output = JSON.parse(nxt); } catch (e) { break; } }\n  else { output = nxt; }\n  depth++;\n}\n\nif (output.is_refusal === true) {\n  return [{\n    json: {\n      is_safe: false,\n      block_reason: 'AGENT_SAFE_REFUSAL',\n      reply_message: output.refusal_message || 'Sorry, I cannot fulfill this request due to privacy or scope policies.',\n      sql_query: '',\n      data_period: output.data_period || 'N/A'\n    }\n  }];\n}\n\nconst sql = (output.sql_query || '').trim();\n\nif (!sql) {\n  return [{\n    json: {\n      is_safe: false,\n      block_reason: 'EMPTY_SQL',\n      reply_message: 'No SQL query was generated for this request.',\n      sql_query: '',\n      data_period: output.data_period || 'N/A'\n    }\n  }];\n}\n\n// 1. Must start with SELECT or WITH (CTE)\nif (!/^(SELECT|WITH)\\b/i.test(sql)) {\n  return [{\n    json: {\n      is_safe: false,\n      block_reason: 'NON_SELECT_STATEMENT',\n      reply_message: 'Security Alert: Only read-only SELECT queries are permitted.',\n      sql_query: sql,\n      data_period: output.data_period || 'N/A'\n    }\n  }];\n}\n\n// 2. Block dangerous write/DDL keywords\nconst forbiddenKeywords = /\\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|EXEC|EXECUTE|COPY|VACUUM)\\b/i;\nif (forbiddenKeywords.test(sql)) {\n  return [{\n    json: {\n      is_safe: false,\n      block_reason: 'FORBIDDEN_SQL_KEYWORD',\n      reply_message: 'Security Alert: Write, update, or delete operations are strictly blocked and logged.',\n      sql_query: sql,\n      data_period: output.data_period || 'N/A'\n    }\n  }];\n}\n\n// 3. Block direct access to raw customers table (must use v_safe_customers)\nif (/\\b(FROM|JOIN)\\s+(public\\.)?customers\\b/i.test(sql)) {\n  return [{\n    json: {\n      is_safe: false,\n      block_reason: 'PII_TABLE_ACCESS_BLOCKED',\n      reply_message: 'Privacy Guardrail: Direct access to raw customer PII is restricted.',\n      sql_query: sql,\n      data_period: output.data_period || 'N/A'\n    }\n  }];\n}\n\n// 4. Block multiple stacked queries\nlet cleanSql = sql.replace(/;+\\s*$/, '');\nif (cleanSql.includes(';')) {\n  return [{\n    json: {\n      is_safe: false,\n      block_reason: 'STACKED_QUERIES_BLOCKED',\n      reply_message: 'Security Alert: Multiple stacked SQL statements are not allowed.',\n      sql_query: sql,\n      data_period: output.data_period || 'N/A'\n    }\n  }];\n}\n\n// 5. Enforce LIMIT 100 on non-aggregated queries if missing\nconst hasLimit = /\\bLIMIT\\s+\\d+/i.test(cleanSql);\nconst isAggregated = /\\b(COUNT|SUM|AVG|MIN|MAX)\\s*\\(/i.test(cleanSql);\nif (!hasLimit && !isAggregated) {\n  cleanSql = `${cleanSql} LIMIT 100`;\n}\n\nreturn [{\n  json: {\n    is_safe: true,\n    block_reason: null,\n    sql_query: cleanSql,\n    data_period: output.data_period || '2026-06-01 to 2026-12-05'\n  }\n}];"
+      },
+      "id": "e97d9562-38b7-4b90-99ec-ecbc95556373",
+      "name": "SQL Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3040,
+        416
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "54ab59e5-f070-4933-b77d-7a85e7feacf8",
+              "leftValue": "={{ $json.is_safe }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7a13c333-6b3e-4382-80c4-526ea6dfb77d",
+      "name": "Is SQL Safe?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3264,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $json.sql_query }}",
+        "options": {}
+      },
+      "id": "b0b17c4e-dac7-4674-9087-33fff0901adf",
+      "name": "Execute SQL (Postgres)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        3488,
+        256
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "5mKKQS3yNSS8vt3L",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const chatId = String($('Init State').first().json.chat_id);\nconst sd = $getWorkflowStaticData('global');\nif (!sd.retry) sd.retry = {};\nconst currentCount = (sd.retry[chatId] && sd.retry[chatId].count) || 0;\nconst errMsg = $json.message || $json.error || 'SQL execution error';\nconst failedSql = $('SQL Guard').first().json.sql_query;\n\nconst canRetry = currentCount < 2;\nif (canRetry) {\n  sd.retry[chatId] = {\n    count: currentCount + 1,\n    last_error: errMsg,\n    failed_sql: failedSql,\n    question: $('Load Agent Context').first().json.user_question\n  };\n}\n\nreturn [{\n  json: {\n    can_retry: canRetry,\n    retry_count: currentCount + 1,\n    message: errMsg,\n    failed_sql: failedSql\n  }\n}];"
+      },
+      "id": "0ff9bbcd-0bd8-4288-9560-6796daf11ca7",
+      "name": "Check & Update Retry",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3712,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "0daab269-aca4-4884-a0ea-ba5bf2ad4292",
+              "leftValue": "={{ $json.can_retry }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "358327fb-d4a3-495f-a76a-b3078b871d8c",
+      "name": "Can Retry?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4000,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a helpful Senior Business Data Analyst explaining query results to a manager.\n\n- **User Question:** {{ $('Load Agent Context').first().json.user_question }}\n- **Data Period:** {{ $('SQL Guard').first().json.data_period }}\n- **Query Results (JSON):** {{ JSON.stringify($('Execute SQL (Postgres)').all().map(i => i.json)) }}\n\n### INSTRUCTIONS:\n1. Reply in the **exact same language** as the User Question (Arabic or English).\n2. Summarize the key findings and numbers clearly (format large numbers with commas and mention EGP for currency).\n3. Do NOT use Markdown tables (`|---|`), as Telegram does not render them properly; use clean bullet points with bold numbers instead.\n4. If the result is empty (`[]`), explain clearly that no matching records were found for those criteria.\n5. Do not include raw SQL queries in your response.\n6. **Mandatory Transparency Footer:** At the end of your response, always include:\n   - **Data Period:** {{ $('SQL Guard').first().json.data_period }}",
+        "options": {}
+      },
+      "id": "0ae47c9a-a54e-4278-87e7-3ea4b2e43a79",
+      "name": "Answer Explainer Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        3936,
+        0
+      ],
+      "executeOnce": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "9081201b-b1fb-4507-ac8b-14b7fc73311e",
+      "name": "Groq Explainer Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        4016,
+        240
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "nz3R1MCNfGY6VJhu",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list",
+          "cachedResultName": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "audit_logs",
+          "mode": "list",
+          "cachedResultName": "audit_logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "user_question": "={{ $('Load Agent Context').first().json.user_question }}",
+            "generated_sql": "={{ $('SQL Guard').first().json.sql_query }}",
+            "execution_status": "success"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "log_id",
+              "displayName": "log_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "user_question",
+              "displayName": "user_question",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "generated_sql",
+              "displayName": "generated_sql",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "execution_status",
+              "displayName": "execution_status",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "b82e9b36-cf67-4568-896f-1ba0515ed972",
+      "name": "Log Success (Audit)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        4288,
+        64
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "5mKKQS3yNSS8vt3L",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Init State').first().json.chat_id }}",
+        "text": "={{ /[\\u0600-\\u06FF]/.test($('Answer Explainer Agent').first().json.output) ? '\\u202B' + $('Answer Explainer Agent').first().json.output + '\\u202C' : $('Answer Explainer Agent').first().json.output }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Show SQL",
+                    "additionalFields": {
+                      "callback_data": "show_sql"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Final Chat Reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4512,
+        64
+      ],
+      "id": "10e023bd-2d8d-46ad-84c8-3761c257605d",
+      "webhookId": "fa38ca6d-6181-4969-b251-6b669c02ea69",
+      "credentials": {
+        "telegramApi": {
+          "id": "fIToHQ00SdCamVUm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list",
+          "cachedResultName": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "audit_logs",
+          "mode": "list",
+          "cachedResultName": "audit_logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "user_question": "={{ $('Load Agent Context').first().json.user_question }}",
+            "generated_sql": "={{ $('SQL Guard').first().json.sql_query }}",
+            "execution_status": "blocked",
+            "error_message": "={{ $('SQL Guard').first().json.block_reason }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "bcb824ab-5ff8-43b9-a787-9c875df9c0a4",
+      "name": "Log Blocked (Audit)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        3488,
+        592
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "5mKKQS3yNSS8vt3L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8c19c144-3afe-4ab9-a53c-9e76231fa665",
+              "name": "output",
+              "value": "={{ $('SQL Guard').first().json.reply_message }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "259f73dd-1d69-495a-9e20-d3d6faed1f8e",
+      "name": "Blocked Chat Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3712,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list",
+          "cachedResultName": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "audit_logs",
+          "mode": "list",
+          "cachedResultName": "audit_logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "user_question": "={{ $('Load Agent Context').first().json.user_question }}",
+            "generated_sql": "={{ $('SQL Guard').first().json.sql_query || 'N/A' }}",
+            "execution_status": "error",
+            "error_message": "={{ $json.message || $json.error || 'Agent or SQL execution error' }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "8577d820-f9a8-4219-935e-3cf1d5e7c9f1",
+      "name": "Log Error (Audit)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        4288,
+        592
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "5mKKQS3yNSS8vt3L",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "466b9508-0c95-4bb5-aa75-29841ddb8114",
+              "name": "output",
+              "value": "عذراً، تعذر تنفيذ الاستعلام بعد عدة محاولات تصحيح تلقائية. يرجى إعادة صياغة سؤالك بشكل أوضح.\n(Sorry, I couldn't execute a valid query for your question after automatic retries. Please rephrase your question.)",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "df9987af-5522-4610-973d-382313ef333b",
+      "name": "Error Chat Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4512,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = $('Load Agent Context').first().json.user_question;\nconst chatId = String($('Init State').first().json.chat_id);\nconst rows = $('Execute SQL (Postgres)').all().map(i => i.json);\nconst lang = /[\\u0600-\\u06FF]/.test(q) ? 'ar' : 'en';\nreturn [{ json: { question: q, rows, lang, chat_id: chatId } }];"
+      },
+      "id": "d9c52545-91be-4e92-9fb4-f2eca51f1161",
+      "name": "Build Chart Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4736,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Pmcb3BFYWQ1xr1Bp",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/Pmcb3BFYWQ1xr1Bp",
+          "cachedResultName": "Visualization & Response Engineer"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question": "={{ $json.question }}",
+            "rows": "={{ $json.rows }}",
+            "lang": "={{ $json.lang }}",
+            "chat_id": "={{ $json.chat_id }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "f496c6f1-bade-402f-a604-8a60d555f826",
+      "name": "Execute Visualization",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        4960,
+        64
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Init State').first().json.chat_id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "8c91bc33-4a10-47f8-b043-742bca8accf9",
+      "name": "Send Blocked Reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4000,
+        592
+      ],
+      "webhookId": "4d7c1f22-d270-42f1-a37c-888036e909c9",
+      "credentials": {
+        "telegramApi": {
+          "id": "fIToHQ00SdCamVUm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Init State').first().json.chat_id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "83967c7d-3d7d-48e3-9f36-0b665c06a3b0",
+      "name": "Send Error Reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4736,
+        592
+      ],
+      "webhookId": "abb34158-80e5-4947-9947-14d34a668bd3",
+      "credentials": {
+        "telegramApi": {
+          "id": "fIToHQ00SdCamVUm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "0a5c67f7-6386-4500-8dab-76d04a3df1f4",
+              "leftValue": "={{ !!($json.callback_query) }}",
+              "rightValue": "={{ true }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "42fad9e7-f370-4196-a49b-9609426ec26c",
+      "name": "Route by Update",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cq = $json.callback_query || {};\nconst chat = String((cq.message && cq.message.chat && cq.message.chat.id) || '');\nconst action = String(cq.data || '');\nconst sd = $getWorkflowStaticData('global');\nconst last = (sd.last && sd.last[chat]) || null;\nconst eff = last ? action : 'show_sql';\nconst esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };\nconst sql = last ? last.sql : 'No stored question yet. Ask me something first, then tap the button.';\nreturn [{ json: { chat_id: chat, callback_id: cq.id || '', action: eff, has_data: !!last, question: last ? last.question : '', sql: sql, sql_html: esc(sql), rows: last ? last.rows : [], lang: last ? last.lang : 'en' } }];"
+      },
+      "id": "74bf805c-d1c3-4f1d-a0d4-faa8b5131a06",
+      "name": "Callback Handler",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $json.callback_id }}",
+        "additionalFields": {}
+      },
+      "id": "8a4490e3-ce46-4f0a-995b-e18d52898833",
+      "name": "Answer Callback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        160
+      ],
+      "webhookId": "da15c8f9-6a0e-4797-b536-3ce0ba16598c",
+      "credentials": {
+        "telegramApi": {
+          "id": "fIToHQ00SdCamVUm",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4b1fa354-d192-44c8-84f4-e659d3027deb",
+              "leftValue": "={{ $('Callback Handler').first().json.action }}",
+              "rightValue": "show_sql",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fd6b0061-608b-49ee-9d76-f4293dab80ee",
+      "name": "Is Show SQL?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Callback Handler').first().json.chat_id }}",
+        "text": "=<b>SQL used</b>\n<pre>{{ $('Callback Handler').first().json.sql_html }}</pre>",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "99fb0596-9275-4a72-9542-2c6c4e932992",
+      "name": "Send SQL Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        64
+      ],
+      "webhookId": "92ebcc97-9a47-4494-8735-0ac14bb4999c",
+      "credentials": {
+        "telegramApi": {
+          "id": "fIToHQ00SdCamVUm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Pmcb3BFYWQ1xr1Bp",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/Pmcb3BFYWQ1xr1Bp",
+          "cachedResultName": "Visualization & Response Engineer"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question": "={{ $('Callback Handler').first().json.question }}",
+            "rows": "={{ $('Callback Handler').first().json.rows }}",
+            "lang": "={{ $('Callback Handler').first().json.lang }}",
+            "chat_id": "={{ $('Callback Handler').first().json.chat_id }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "44abf2de-922a-4d75-9ded-cc11ff5dec24",
+      "name": "Run Chart Again",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $('Execute SQL (Postgres)').all().map(i => i.json);\nconst q = $('Load Agent Context').first().json.user_question;\nconst sql = $('SQL Guard').first().json.sql_query;\nconst chat = String($('Init State').first().json.chat_id);\nconst lang = /[\\u0600-\\u06FF]/.test(q) ? 'ar' : 'en';\nconst sd = $getWorkflowStaticData('global');\nif (!sd.last) sd.last = {};\nsd.last[chat] = { question: q, sql: sql, rows: rows.slice(0, 200), lang: lang, at: Date.now() };\nreturn [{ json: rows[0] || {} }];"
+      },
+      "id": "fd9fca09-e1d9-41b1-add0-605dc52222c5",
+      "name": "Remember Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3712,
+        112
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "28d82a2d-35a1-477f-9b09-1a21687892a4",
+              "leftValue": "={{ ($('Callback Handler').first().json.rows || []).length >= 2 }}",
+              "rightValue": "={{ true }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "33dac5d7-ffd6-491f-973a-59979902df45",
+      "name": "Can Chart?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Callback Handler').first().json.chat_id }}",
+        "text": "={{ $('Callback Handler').first().json.lang === 'ar' \n  ? 'لا توجد بيانات متعددة لرسم مخطط بياني، فهذه النتيجة تمثل قيمة رقمية واحدة فقط.' \n  : 'There are no multiple data points to plot a chart, as this result represents a single numerical value.' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "8d2f88ea-30c4-49a6-8222-a134278fe2ed",
+      "name": "Chart Not Available",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        352
+      ],
+      "webhookId": "6b467c6d-2a7a-4c53-9b48-621a05440223",
+      "credentials": {
+        "telegramApi": {
+          "id": "fIToHQ00SdCamVUm",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Route by Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Update": {
+      "main": [
+        [
+          {
+            "node": "Callback Handler",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Init State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Init State": {
+      "main": [
+        [
+          {
+            "node": "Access Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Access Gate": {
+      "main": [
+        [
+          {
+            "node": "Is Allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Allowed?": {
+      "main": [
+        [
+          {
+            "node": "Has Voice?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Access Denied Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Voice?": {
+      "main": [
+        [
+          {
+            "node": "Get Voice File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Typing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Voice File": {
+      "main": [
+        [
+          {
+            "node": "Rename Voice File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rename Voice File": {
+      "main": [
+        [
+          {
+            "node": "Transcribe Voice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe Voice": {
+      "main": [
+        [
+          {
+            "node": "Set Voice Question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Voice Question": {
+      "main": [
+        [
+          {
+            "node": "Typing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Typing": {
+      "main": [
+        [
+          {
+            "node": "Load Agent Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Agent Context": {
+      "main": [
+        [
+          {
+            "node": "SQL Generator Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "SQL Generator Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Window Buffer Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "SQL Generator Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SQL Generator Agent": {
+      "main": [
+        [
+          {
+            "node": "SQL Guard",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Error (Audit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SQL Guard": {
+      "main": [
+        [
+          {
+            "node": "Is SQL Safe?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Error (Audit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is SQL Safe?": {
+      "main": [
+        [
+          {
+            "node": "Execute SQL (Postgres)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Blocked (Audit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute SQL (Postgres)": {
+      "main": [
+        [
+          {
+            "node": "Remember Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check & Update Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check & Update Retry": {
+      "main": [
+        [
+          {
+            "node": "Can Retry?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Retry?": {
+      "main": [
+        [
+          {
+            "node": "Load Agent Context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Error (Audit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember Result": {
+      "main": [
+        [
+          {
+            "node": "Answer Explainer Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Explainer Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Answer Explainer Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Explainer Agent": {
+      "main": [
+        [
+          {
+            "node": "Log Success (Audit)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Error (Audit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Success (Audit)": {
+      "main": [
+        [
+          {
+            "node": "Final Chat Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final Chat Reply": {
+      "main": [
+        [
+          {
+            "node": "Build Chart Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Chart Input": {
+      "main": [
+        [
+          {
+            "node": "Execute Visualization",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Blocked (Audit)": {
+      "main": [
+        [
+          {
+            "node": "Blocked Chat Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blocked Chat Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Blocked Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Error (Audit)": {
+      "main": [
+        [
+          {
+            "node": "Error Chat Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Chat Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Error Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Callback Handler": {
+      "main": [
+        [
+          {
+            "node": "Answer Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Callback": {
+      "main": [
+        [
+          {
+            "node": "Is Show SQL?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Show SQL?": {
+      "main": [
+        [
+          {
+            "node": "Send SQL Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Can Chart?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Chart?": {
+      "main": [
+        [
+          {
+            "node": "Run Chart Again",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Chart Not Available",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "QMigJntqaMpYhli8",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "fc139ffc-cccb-4d39-9f90-97c5ee598e13",
+  "meta": {
+    "instanceId": "7b2c1a0458d212c7a84c6d6f06ddaa601483a6c4110a33e8366e4ba5a3c766c8"
+  },
+  "nodeGroups": [],
+  "id": "xwtQ9bhvgpwCvsOJ",
+  "tags": []
+}

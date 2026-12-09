@@ -1,0 +1,428 @@
+{
+  "name": "04 - Global Error Handler & Security Audit Monitor",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "7d364eee-86d8-4d78-b077-6f63cd376467",
+      "name": "On Any Workflow Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const errData = $input.first().json;\n\nconst workflowName = errData.workflow?.name || 'Unknown Workflow';\nconst workflowId = errData.workflow?.id || 'N/A';\nconst executionId = errData.execution?.id || 'N/A';\nconst executionUrl = errData.execution?.url || '';\nconst lastNode = errData.execution?.lastNodeExecuted || 'Unknown Node';\nconst rawMessage = errData.execution?.error?.message || errData.error?.message || 'Unhandled workflow error';\n\nlet category = 'GENERAL_RUNTIME_ERROR';\nlet severity = 'MEDIUM';\n\nif (/401|403|api key|unauthorized|authentication|credential/i.test(rawMessage)) {\n  category = 'AUTH_OR_API_KEY_ERROR';\n  severity = 'CRITICAL';\n} else if (/429|rate limit|quota|too many requests/i.test(rawMessage)) {\n  category = 'RATE_LIMIT_EXCEEDED';\n  severity = 'HIGH';\n} else if (/postgres|sql|syntax|relation|connection|timeout|ECONNREFUSED|max client/i.test(rawMessage)) {\n  category = 'DATABASE_OR_SQL_ERROR';\n  severity = 'HIGH';\n} else if (/400|parsing|json|output parser|bad request/i.test(rawMessage)) {\n  category = 'LLM_PARSING_OR_BAD_REQUEST';\n  severity = 'MEDIUM';\n}\n\nconst normalizedSummary = `[${severity}] [${category}] Workflow: ${workflowName} | Node: ${lastNode} | Msg: ${rawMessage}`.slice(0, 500);\n\nreturn [{\n  json: {\n    severity,\n    category,\n    workflow_name: workflowName,\n    workflow_id: workflowId,\n    execution_id: executionId,\n    execution_url: executionUrl,\n    failed_node: lastNode,\n    normalized_message: rawMessage,\n    normalized_summary: normalizedSummary,\n    timestamp_utc: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "fc47c802-6ce2-4555-b331-831ac07a81c9",
+      "name": "Normalize Error Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list",
+          "cachedResultName": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "audit_logs",
+          "mode": "list",
+          "cachedResultName": "audit_logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "user_question": "={{ 'GLOBAL_ERROR: ' + $json.workflow_name + ' (' + $json.failed_node + ')' }}",
+            "generated_sql": "={{ $json.category }}",
+            "execution_status": "error",
+            "error_message": "={{ $json.normalized_summary }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "dde14e67-febf-48ef-a706-e6107379ee82",
+      "name": "Log Normalized Error (Postgres)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        560,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "5mKKQS3yNSS8vt3L",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8e56f8b4-0850-49e4-b5b0-462e23b2a97c",
+              "name": "alert_title",
+              "value": "={{ '🚨 [' + $('Normalize Error Payload').item.json.severity + '] Workflow Failure in ' + $('Normalize Error Payload').item.json.workflow_name }}",
+              "type": "string"
+            },
+            {
+              "id": "bd3d623c-7617-4651-8b87-366ce9d49a7d",
+              "name": "normalized_error",
+              "value": "={{ $('Normalize Error Payload').item.json.normalized_summary }}",
+              "type": "string"
+            },
+            {
+              "id": "09735254-e353-4655-aa19-abb587649fee",
+              "name": "execution_url",
+              "value": "={{ $('Normalize Error Payload').item.json.execution_url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c95361dc-6ac8-47d3-a6a1-98156910addb",
+      "name": "Format Real-Time Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        848,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "1223529582",
+        "text": "={{ $json.alert_title + '\\n\\n' + $json.normalized_error + ($json.execution_url ? '\\n\\n🔗 Execution: ' + $json.execution_url : '') }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "28590540-1a7f-446c-ad3e-334529201ef7",
+      "name": "Send Real-Time Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        0
+      ],
+      "webhookId": "c3589bad-61c7-4edb-8c95-ce6f4b0fdd52",
+      "credentials": {
+        "telegramApi": {
+          "id": "fIToHQ00SdCamVUm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "3dea93ac-503d-49fd-948c-af820a0ccc80",
+      "name": "Every Day 8 AM (Health Check)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH recent_incidents AS (\n  SELECT\n    log_id,\n    created_at,\n    user_question,\n    generated_sql,\n    execution_status,\n    error_message\n  FROM audit_logs\n  WHERE execution_status IN ('error', 'blocked')\n    AND created_at >= NOW() - INTERVAL '24 hours'\n  ORDER BY created_at DESC\n),\nsummary_counts AS (\n  SELECT\n    COUNT(*) FILTER (WHERE execution_status = 'error') AS total_errors_24h,\n    COUNT(*) FILTER (WHERE execution_status = 'blocked') AS total_blocked_24h,\n    COUNT(*) AS total_incidents_24h\n  FROM recent_incidents\n)\nSELECT\n  (SELECT row_to_json(summary_counts) FROM summary_counts) AS counts,\n  (SELECT COALESCE(json_agg(recent_incidents), '[]'::json) FROM recent_incidents) AS incidents;",
+        "options": {}
+      },
+      "id": "ab7a084c-93cb-49c1-a527-35abceb870d6",
+      "name": "Query Last 24h Errors (Postgres)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        288,
+        304
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "5mKKQS3yNSS8vt3L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $input.first().json;\nconst counts = row.counts || { total_errors_24h: 0, total_blocked_24h: 0, total_incidents_24h: 0 };\nconst incidents = row.incidents || [];\n\nconst hasIssues = Number(counts.total_incidents_24h) > 0;\nconst statusBadge = hasIssues ? 'ISSUES_DETECTED' : 'HEALTHY_NO_ISSUES';\n\nconst normalizedIncidents = incidents.map(inc => {\n  const errText = inc.error_message || '';\n  let normalizedType = inc.execution_status === 'blocked' ? 'SECURITY_OR_PII_BLOCK' : 'RUNTIME_ERROR';\n  \n  if (/relation|syntax|postgres|sql/i.test(errText)) normalizedType = 'SQL_EXECUTION_ERROR';\n  else if (/429|rate limit/i.test(errText)) normalizedType = 'API_RATE_LIMIT';\n  else if (/401|403|auth/i.test(errText)) normalizedType = 'AUTH_FAILURE';\n\n  return {\n    log_id: inc.log_id,\n    time: inc.created_at,\n    status: inc.execution_status,\n    normalized_type: normalizedType,\n    question: inc.user_question,\n    details: errText || 'Blocked by SQL Guard / Policy'\n  };\n});\n\nconst reportText = hasIssues\n  ? `⚠️ Daily Health Alert: Found ${counts.total_errors_24h} runtime error(s) and ${counts.total_blocked_24h} security block(s) in the last 24 hours.`\n  : `✅ Daily Health Check Passed: 0 errors and 0 security incidents detected in the last 24 hours.`;\n\nreturn [{\n  json: {\n    health_status: statusBadge,\n    has_issues: hasIssues,\n    total_errors_24h: Number(counts.total_errors_24h),\n    total_blocked_24h: Number(counts.total_blocked_24h),\n    summary_message: reportText,\n    normalized_incidents: normalizedIncidents,\n    checked_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "64fbe6bd-5106-47ef-b02b-e30085779f6b",
+      "name": "Normalize Daily Incidents",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "e7ad3524-e1b2-47d6-aca6-10cdfe8353ca",
+              "leftValue": "={{ $json.has_issues }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "536e60b6-4282-482b-ab84-199df785d2c9",
+      "name": "Any Issues Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        848,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "366447db-a0d0-41d5-a6c8-6b8f7eedcc73",
+              "name": "status",
+              "value": "ALERT_ISSUES_FOUND",
+              "type": "string"
+            },
+            {
+              "id": "77bcc230-85e9-410f-a3f6-156a95dacc97",
+              "name": "report",
+              "value": "={{ $json.summary_message }}",
+              "type": "string"
+            },
+            {
+              "id": "f28dfa3c-bb9e-490f-bd6c-e8002a021b4d",
+              "name": "incidents",
+              "value": "={{ $json.normalized_incidents }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b5f183b2-6ae5-4ec7-8449-9c60e7276586",
+      "name": "Daily Issues Report",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1120,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "1223529582",
+        "text": "={{ $json.report }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "fc809302-afcd-4d14-b2c1-c7abe081889a",
+      "name": "Send Daily Issues Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1392,
+        224
+      ],
+      "webhookId": "30bfbbd4-f899-4119-8d3f-7e5d864b26d7",
+      "credentials": {
+        "telegramApi": {
+          "id": "fIToHQ00SdCamVUm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8d0fc03e-5e79-4e39-b882-fd59056d24da",
+              "name": "status",
+              "value": "ALL_CLEAR",
+              "type": "string"
+            },
+            {
+              "id": "bbfa18e0-954e-41c1-94d9-d22d4dca2db1",
+              "name": "report",
+              "value": "={{ $json.summary_message }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f8b2b67b-3804-41f3-9bbb-6765d7aa74a7",
+      "name": "System Healthy Output",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1120,
+        400
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On Any Workflow Error": {
+      "main": [
+        [
+          {
+            "node": "Normalize Error Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Error Payload": {
+      "main": [
+        [
+          {
+            "node": "Log Normalized Error (Postgres)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Normalized Error (Postgres)": {
+      "main": [
+        [
+          {
+            "node": "Format Real-Time Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Real-Time Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Real-Time Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Day 8 AM (Health Check)": {
+      "main": [
+        [
+          {
+            "node": "Query Last 24h Errors (Postgres)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Last 24h Errors (Postgres)": {
+      "main": [
+        [
+          {
+            "node": "Normalize Daily Incidents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Daily Incidents": {
+      "main": [
+        [
+          {
+            "node": "Any Issues Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Issues Found?": {
+      "main": [
+        [
+          {
+            "node": "Daily Issues Report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "System Healthy Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Issues Report": {
+      "main": [
+        [
+          {
+            "node": "Send Daily Issues Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "c0ff34c2-cfc4-48c7-9ca4-2864448a2c4d",
+  "meta": {
+    "instanceId": "7b2c1a0458d212c7a84c6d6f06ddaa601483a6c4110a33e8366e4ba5a3c766c8"
+  },
+  "nodeGroups": [],
+  "id": "QMigJntqaMpYhli8",
+  "tags": []
+}

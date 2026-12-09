@@ -1,0 +1,407 @@
+{
+  "name": "03 - Scheduled KPI Digest & Anomaly Detection",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "4925cc44-431c-49ae-8aef-5e42470a7aea",
+      "name": "Every Monday 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH anchor AS (\n  SELECT DATE_TRUNC('day', MAX(order_date)) + INTERVAL '1 day' AS ref_date FROM orders\n),\ncurrent_week AS (\n  SELECT\n    COUNT(DISTINCT o.order_id) AS orders_count,\n    COALESCE(SUM(o.total_amount), 0) AS revenue,\n    COALESCE(SUM(oi.quantity * (oi.unit_price_at_sale - p.unit_cost)), 0) AS net_profit\n  FROM orders o\n  JOIN order_items oi ON o.order_id = oi.order_id\n  JOIN products p ON oi.product_id = p.product_id\n  CROSS JOIN anchor a\n  WHERE o.status = 'completed'\n    AND o.order_date >= a.ref_date - INTERVAL '7 days'\n    AND o.order_date < a.ref_date\n),\nprev_week AS (\n  SELECT\n    COUNT(DISTINCT o.order_id) AS orders_count,\n    COALESCE(SUM(o.total_amount), 0) AS revenue\n  FROM orders o\n  CROSS JOIN anchor a\n  WHERE o.status = 'completed'\n    AND o.order_date >= a.ref_date - INTERVAL '14 days'\n    AND o.order_date < a.ref_date - INTERVAL '7 days'\n),\ntop_category AS (\n  SELECT p.category, SUM(oi.quantity * oi.unit_price_at_sale) AS cat_rev\n  FROM orders o\n  JOIN order_items oi ON o.order_id = oi.order_id\n  JOIN products p ON oi.product_id = p.product_id\n  CROSS JOIN anchor a\n  WHERE o.status = 'completed'\n    AND o.order_date >= a.ref_date - INTERVAL '7 days'\n  GROUP BY p.category\n  ORDER BY cat_rev DESC\n  LIMIT 1\n),\nlow_stock AS (\n  SELECT COUNT(*) AS low_stock_count,\n         COALESCE(STRING_AGG(product_name || ' (' || stock_quantity || ')', ', '), 'None') AS low_stock_items\n  FROM products\n  WHERE stock_quantity < 15\n)\nSELECT\n  (SELECT TO_CHAR(ref_date - INTERVAL '7 days', 'YYYY-MM-DD') || ' to ' || TO_CHAR(ref_date, 'YYYY-MM-DD') FROM anchor) AS period,\n  cw.orders_count,\n  ROUND(cw.revenue::numeric, 2) AS revenue,\n  ROUND(cw.net_profit::numeric, 2) AS net_profit,\n  pw.orders_count AS prev_orders,\n  ROUND(pw.revenue::numeric, 2) AS prev_revenue,\n  COALESCE((SELECT category FROM top_category), 'N/A') AS top_category,\n  ls.low_stock_count,\n  ls.low_stock_items\nFROM current_week cw, prev_week pw, low_stock ls;",
+        "options": {}
+      },
+      "id": "73317ea6-3578-4b19-b625-15ec2a194d4c",
+      "name": "Query Weekly KPIs",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        288,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "5mKKQS3yNSS8vt3L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const k = $input.first().json;\nconst rev = Number(k.revenue || 0);\nconst prevRev = Number(k.prev_revenue || 0);\nconst growth = prevRev > 0 ? (((rev - prevRev) / prevRev) * 100).toFixed(1) : 'N/A';\nconst growthIcon = Number(growth) >= 0 ? '📈' : '📉';\n\nconst fmt = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\n\nconst msg = `📊 *Monday Weekly KPI Digest*\n🗓 *Period:* ${k.period}\n\n• *Completed Orders:* ${k.orders_count} (Prev week: ${k.prev_orders})\n• *Total Revenue:* ${fmt(rev)} EGP ${growthIcon} (${growth}% WoW)\n• *Net Profit:* ${fmt(k.net_profit)} EGP\n• *Top Category:* ${k.top_category}\n\n⚠️ *Low Stock Alert (< 15 units):* ${k.low_stock_count} product(s)\n_${k.low_stock_items}_`;\n\nreturn [{ json: { digest_message: msg, period: k.period } }];"
+      },
+      "id": "59fd4b76-af29-4990-ac5a-22743ef2b340",
+      "name": "Format Weekly Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list",
+          "cachedResultName": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "audit_logs",
+          "mode": "list",
+          "cachedResultName": "audit_logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "user_question": "={{ 'SCHEDULED_WEEKLY_KPI_DIGEST (' + $json.period + ')' }}",
+            "generated_sql": "SELECT weekly_kpis FROM orders, order_items, products",
+            "execution_status": "success"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "9baf0e36-a719-42c6-a65b-49b333b85647",
+      "name": "Log Weekly Digest (Audit)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        848,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "5mKKQS3yNSS8vt3L",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "1223529582",
+        "text": "={{ $('Format Weekly Digest').first().json.digest_message }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "94b60e5b-c920-4e57-8a68-c81b65d589f2",
+      "name": "Send Monday KPI Digest",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        0
+      ],
+      "webhookId": "5eed290c-8761-480c-ab14-b8bc9b0f53d8",
+      "credentials": {
+        "telegramApi": {
+          "id": "fIToHQ00SdCamVUm",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "id": "4210121c-d39a-4536-9097-3d2930d943a0",
+      "name": "Daily 9:30 AM (Anomaly Check)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH daily_stats AS (\n  SELECT\n    DATE(order_date) AS day,\n    COUNT(*) FILTER (WHERE status = 'completed') AS completed_orders,\n    COALESCE(SUM(total_amount) FILTER (WHERE status = 'completed'), 0) AS daily_revenue,\n    COUNT(*) FILTER (WHERE status IN ('cancelled', 'returned')) AS problem_orders\n  FROM orders\n  GROUP BY DATE(order_date)\n),\nlatest AS (\n  SELECT * FROM daily_stats ORDER BY day DESC LIMIT 1\n),\nbaseline AS (\n  SELECT\n    ROUND(AVG(completed_orders)::numeric, 2) AS avg_orders_30d,\n    ROUND(AVG(daily_revenue)::numeric, 2) AS avg_rev_30d,\n    ROUND(AVG(problem_orders)::numeric, 2) AS avg_problems_30d\n  FROM daily_stats\n  WHERE day < (SELECT day FROM latest)\n    AND day >= (SELECT day FROM latest) - INTERVAL '30 days'\n),\ncategory_breakdown AS (\n  SELECT p.category, SUM(oi.quantity * oi.unit_price_at_sale) AS rev\n  FROM orders o\n  JOIN order_items oi ON o.order_id = oi.order_id\n  JOIN products p ON oi.product_id = p.product_id\n  WHERE DATE(o.order_date) = (SELECT day FROM latest) AND o.status = 'completed'\n  GROUP BY p.category\n)\nSELECT\n  TO_CHAR(l.day, 'YYYY-MM-DD') AS target_day,\n  l.completed_orders,\n  l.daily_revenue,\n  l.problem_orders,\n  b.avg_orders_30d,\n  b.avg_rev_30d,\n  b.avg_problems_30d,\n  COALESCE((SELECT json_agg(category_breakdown) FROM category_breakdown), '[]'::json) AS today_categories\nFROM latest l, baseline b;",
+        "options": {}
+      },
+      "id": "2ed13354-d332-4809-a16f-4c1e1450026d",
+      "name": "Query Daily Metrics vs Baseline",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        288,
+        368
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "5mKKQS3yNSS8vt3L",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst rev = Number(d.daily_revenue || 0);\nconst avgRev = Number(d.avg_rev_30d || 0);\nconst orders = Number(d.completed_orders || 0);\nconst avgOrders = Number(d.avg_orders_30d || 0);\n\nconst revChangePct = avgRev > 0 ? ((rev - avgRev) / avgRev) * 100 : 0;\nconst ordChangePct = avgOrders > 0 ? ((orders - avgOrders) / avgOrders) * 100 : 0;\n\nconst isAnomaly = Math.abs(revChangePct) >= 30 || Math.abs(ordChangePct) >= 30;\nconst direction = revChangePct >= 0 ? 'SPIKE' : 'DROP';\n\nreturn [{\n  json: {\n    is_anomaly: isAnomaly,\n    direction,\n    target_day: d.target_day,\n    daily_revenue: rev,\n    avg_rev_30d: avgRev,\n    rev_change_pct: revChangePct.toFixed(1),\n    completed_orders: orders,\n    avg_orders_30d: avgOrders,\n    ord_change_pct: ordChangePct.toFixed(1),\n    problem_orders: d.problem_orders,\n    avg_problems_30d: d.avg_problems_30d,\n    today_categories: JSON.stringify(d.today_categories)\n  }\n}];"
+      },
+      "id": "66071d50-173d-4342-b197-d22321f8b8dc",
+      "name": "Detect Anomaly (>30%)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a1000001-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.is_anomaly }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "003646d8-9568-46dd-85ad-eaa84acad02d",
+      "name": "Is Anomaly Detected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        848,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Senior Business Analyst investigating a daily KPI anomaly.\n\n- **Date:** {{ $json.target_day }}\n- **Anomaly Type:** {{ $json.direction }}\n- **Daily Revenue:** {{ $json.daily_revenue }} EGP (30-day avg: {{ $json.avg_rev_30d }} EGP, Change: {{ $json.rev_change_pct }}%)\n- **Completed Orders:** {{ $json.completed_orders }} (30-day avg: {{ $json.avg_orders_30d }}, Change: {{ $json.ord_change_pct }}%)\n- **Cancelled/Returned Orders:** {{ $json.problem_orders }} (30-day avg: {{ $json.avg_problems_30d }})\n- **Category Revenue Breakdown Today:** {{ $json.today_categories }}\n\nWrite a concise, actionable Telegram alert (in English with a brief Arabic summary line) explaining:\n1. What metric spiked or dropped and by how much.\n2. The most likely business cause based on order volume, cancellations/returns, or category mix.",
+        "options": {}
+      },
+      "id": "b6ea0169-2bae-4c6c-b3c6-ca1b1a6f2f68",
+      "name": "Explain Anomaly Cause",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1120,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "3c99b76e-868a-4520-8d1c-a822d75a1d8b",
+      "name": "Groq Anomaly Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        480
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "nz3R1MCNfGY6VJhu",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "1223529582",
+        "text": "={{ '🚨 *Daily KPI Anomaly Alert (' + $('Detect Anomaly (>30%)').first().json.target_day + ')*\\n\\n' + $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "76d99706-f464-4de2-97da-dcb83d95308b",
+      "name": "Send Anomaly Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1424,
+        288
+      ],
+      "webhookId": "a4feed05-7e73-49ee-9da2-dbf26a0fa3d5",
+      "credentials": {
+        "telegramApi": {
+          "id": "fIToHQ00SdCamVUm",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every Monday 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Query Weekly KPIs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Weekly KPIs": {
+      "main": [
+        [
+          {
+            "node": "Format Weekly Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Weekly Digest": {
+      "main": [
+        [
+          {
+            "node": "Log Weekly Digest (Audit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Weekly Digest (Audit)": {
+      "main": [
+        [
+          {
+            "node": "Send Monday KPI Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 9:30 AM (Anomaly Check)": {
+      "main": [
+        [
+          {
+            "node": "Query Daily Metrics vs Baseline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Daily Metrics vs Baseline": {
+      "main": [
+        [
+          {
+            "node": "Detect Anomaly (>30%)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Anomaly (>30%)": {
+      "main": [
+        [
+          {
+            "node": "Is Anomaly Detected?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Anomaly Detected?": {
+      "main": [
+        [
+          {
+            "node": "Explain Anomaly Cause",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Anomaly Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Explain Anomaly Cause",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explain Anomaly Cause": {
+      "main": [
+        [
+          {
+            "node": "Send Anomaly Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "QMigJntqaMpYhli8",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "e9a9787b-58bc-465e-9682-c6a0f01bfd53",
+  "meta": {
+    "instanceId": "7b2c1a0458d212c7a84c6d6f06ddaa601483a6c4110a33e8366e4ba5a3c766c8"
+  },
+  "nodeGroups": [],
+  "id": "CsScMDHoEuq8MTUX",
+  "tags": []
+}
