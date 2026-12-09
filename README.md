@@ -1,4 +1,4 @@
-# Talk-to-Your-Data Analyst Agent (n8n + Groq + Supabase)  .
+# Talk-to-Your-Data Analyst Agent (n8n + Groq + Supabase)  
 
 An end-to-end, production-grade AI Data Analyst system deployed on **Telegram** that translates natural language business questions (Arabic & English, Text & Voice) into validated, read-only PostgreSQL queries, renders dynamic charts, and delivers automated executive KPI digests and anomaly alerts.
 
