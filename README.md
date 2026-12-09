@@ -100,3 +100,7 @@ Talk-to-Your-Data-Analyst-Agent/
 * **System Blueprint & Business Case:** [`docs/01_system_blueprint.md`](docs/01_system_blueprint.md)
 * **Prompt Library, Runbook & Ethics Review:** [`docs/02_prompt_ops_and_ethics_pack.md`](docs/02_prompt_ops_and_ethics_pack.md)
 * **20-Question Evaluation Benchmark (20/20 Passed):** [`evaluation/test_set_20_questions.md`](evaluation/test_set_20_questions.md)
+
+---
+
+* **Capstone Presentation Deck:** [`presentation/Bayan_AI_Capstone_Presentation.pptx`](presentation/Bayan_AI_Data_Analyst_Agent.pptx)
